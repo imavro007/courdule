@@ -1,0 +1,45 @@
+# Render Blueprint for Courdule (https://render.com/docs/blueprint-spec)
+#
+# Deploy: Render Dashboard → New + → Blueprint → pick this repo → Apply.
+# Everything below is a single Docker web service: FastAPI serves the built
+# React bundle and the conversion jobs run in-process on the same instance.
+#
+# The values are tuned for the Free plan (512 MB RAM). Bump MAX_PAGES and
+# MAX_UPLOAD_MB if you move to a larger plan.
+services:
+  - type: web
+    name: courdule
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Render injects PORT itself; the container CMD already honours it.
+      - key: DATA_DIR
+        value: /data
+      - key: OCR_ENGINE
+        value: tesseract-cli # native Tesseract is installed in the image
+      - key: MAX_UPLOAD_MB
+        value: "25"
+      - key: MAX_PAGES
+        value: "50"
+      - key: MAX_QUEUE_DEPTH
+        value: "4"
+      # In-process queue → keep exactly one uvicorn worker and one instance.
+      - key: WORKERS
+        value: "1"
+      - key: JOB_TTL_MINUTES
+        value: "60"
+      - key: JOB_TIMEOUT_SECONDS
+        value: "900"
+      - key: LOW_CONFIDENCE_THRESHOLD
+        value: "70"
+      # Low-memory containers: stop Tesseract/OpenMP from spawning a thread
+      # per core (big RAM win, small speed cost) and cap glibc arenas.
+      - key: OMP_THREAD_LIMIT
+        value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"

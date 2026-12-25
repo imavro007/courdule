@@ -45,6 +45,12 @@ ENV PORT=8000 \
     OCR_ENGINE=auto \
     FRONTEND_DIST_DIR=/app/frontend/dist \
     DATA_DIR=/data
+
+# Small-container defaults (512 MB instances such as Render Free / Starter):
+# one OpenMP thread per Tesseract call and capped glibc arenas keep peak RSS
+# well inside the limit at a small speed cost.
+ENV OMP_THREAD_LIMIT=1 \
+    MALLOC_ARENA_MAX=2
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

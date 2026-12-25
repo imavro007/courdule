@@ -48,6 +48,12 @@ docker compose up --build                            # native Tesseract inside t
 docker compose --profile scale up --build            # + Redis + Celery worker
 ```
 
+### 3b. Deploy on Render (free tier works)
+
+`render.yaml` is a ready Blueprint: **Render → New + → Blueprint → this repo → Apply**. It builds
+the Docker image above, serves everything from one HTTPS URL and health-checks `/api/health`.
+Step-by-step, environment variables, memory limits and troubleshooting: [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
 ### 4. Optional: faster native OCR
 
 ```bash
@@ -106,7 +112,8 @@ backend/app/
 backend/ocr_worker/   Node sidecar: tesseract.js + @tesseract.js-data/{ben,eng}
 backend/tests/        pytest: unit · integration (API + end-to-end PDFs) · fixtures
 frontend/src/         App, api client, hooks, components (Header/Hero/Upload/Settings/Progress/Results/…)
-docs/                 ARCHITECTURE.md · API.md · TESTING.md · ROADMAP inside ARCHITECTURE.md
+docs/                 ARCHITECTURE.md · API.md · TESTING.md · DEPLOY.md (Render) · roadmap in ARCHITECTURE.md
+Dockerfile · docker-compose.yml · render.yaml · Makefile · scripts/
 ```
 
 ---
