@@ -1,0 +1,14 @@
+{
+  "name": "courdule-ocr-worker",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Tesseract WASM OCR sidecar for the Courdule PDF-to-Word converter",
+  "type": "module",
+  "main": "worker.mjs",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@tesseract.js-data/ben": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "tesseract.js": "7.0.0"
+  }
+}

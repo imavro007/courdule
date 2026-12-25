@@ -1,0 +1,55 @@
+# Production-ish topology.
+#
+#   docker compose up --build            # API + web app (native Tesseract in the image)
+#   docker compose --profile scale up    # + Redis + Celery worker for horizontal scaling
+#
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: courdule:latest
+    environment:
+      DATA_DIR: /data
+      OCR_ENGINE: auto                 # native tesseract is installed in the image
+      MAX_UPLOAD_MB: "50"
+      MAX_PAGES: "200"
+      JOB_TTL_MINUTES: "90"
+      WORKERS: "2"
+      QUEUE_BACKEND: in-process
+      # QUEUE_BACKEND: celery
+      # CELERY_BROKER_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    volumes:
+      - courdule-data:/data
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["scale"]
+    command: ["redis-server", "--appendonly", "no"]
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: courdule:latest
+    profiles: ["scale"]
+    command: ["celery", "-A", "app.jobs.celery_app.celery_app", "worker", "--loglevel=info", "--concurrency=2"]
+    working_dir: /app/backend
+    environment:
+      DATA_DIR: /data
+      OCR_ENGINE: auto
+      QUEUE_BACKEND: celery
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    volumes:
+      - courdule-data:/data
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+volumes:
+  courdule-data:

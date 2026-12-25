@@ -1,0 +1,23 @@
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "RUF"]
+ignore = [
+    "E501",   # line length is handled by the formatter
+    "B008",   # FastAPI Depends() in defaults is the documented pattern
+    "RUF001", # ambiguous unicode characters are intentional (Bengali)
+    "RUF002",
+    "RUF003",
+    "UP042",   # str+Enum mixins keep JSON serialisation trivial
+    "B027",    # optional hooks in ABCs are intentionally no-ops
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "B011"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
