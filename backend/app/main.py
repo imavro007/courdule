@@ -69,6 +69,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        # A previous process may have died mid-job (OOM, redeploy, free-tier sleep):
+        # fail those rows so the browser gets a clear answer instead of polling forever.
+        with contextlib.suppress(Exception):  # never block startup on recovery
+            await asyncio.to_thread(runner.recover_interrupted)
         sweeper_task = asyncio.create_task(_sweeper(app.state.courdule))
         logger.info(
             "%s %s ready · data=%s · queue=%s",

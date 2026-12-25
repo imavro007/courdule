@@ -172,6 +172,8 @@ upload ──▶ validate (magic bytes %PDF, size, pages≤MAX, not encrypted, u
               │   2. raster image region?   → render @DPI → preprocess            │
               │        · grayscale → denoise (noise estimate) → deskew (Hough)    │
               │        · CLAHE contrast → Otsu/adaptive threshold when helpful    │
+              │        · raster budget from the container memory limit (cgroup):   │
+              │          512 MB → ~4.2 MP (~250 DPI A4), 1 GB → 7 MP, 2 GB → 10 MP │
               │        · orientation: projection-profile test for 90°/270° scans; │
               │          both quarter turns are tried and the better OCR pass is  │
               │          kept (bboxes mapped back with an inverse rotation)       │
@@ -238,7 +240,7 @@ preview endpoint returns words below the confidence threshold so users can spot 
 | 1 | Project setup, design system, app shell, settings UI | done |
 | 2 | Upload + validation + per-page PDF analysis + preview thumbnails | done |
 | 3 | Digital text extraction (PyMuPDF, spans/styles, tables, header/footer) | done |
-| 4 | Bengali + English OCR (CLI & WASM engines, preprocessing, orientation, confidence) | done |
+| 4 | Bengali + English OCR (CLI & WASM engines, preprocessing, orientation, confidence, memory budget) | done |
 | 5 | Unicode processing & Bengali integrity safeguards | done |
 | 6 | DOCX generation (styles, cs-fonts, tables, images, page breaks) | done |
 | 7 | Layout preservation (columns, headings, lists, alignment, reading order) | done |

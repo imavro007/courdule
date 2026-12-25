@@ -38,18 +38,50 @@ def _load_gray(path: Path) -> np.ndarray:
     return image
 
 
+MAX_SAMPLE_SIDE = 1200
+
+
+def _centre_crop(gray: np.ndarray, max_side: int = MAX_SAMPLE_SIDE) -> np.ndarray:
+    """A full-resolution centre crop — bounded memory for the measurement passes.
+
+    A 300 DPI A4 page is ~8.7 MP; every ``astype(np.int16)``/blur copy of it costs
+    tens of MB, which matters on 512 MB hosts. Measurements are statistical, so a
+    crop is representative while using a fraction of the memory.
+    """
+    height, width = gray.shape[:2]
+    if height <= max_side and width <= max_side:
+        return gray
+    crop_h = min(height, max_side)
+    crop_w = min(width, max_side)
+    top = (height - crop_h) // 2
+    left = (width - crop_w) // 2
+    return gray[top : top + crop_h, left : left + crop_w]
+
+
 def estimate_noise(gray: np.ndarray) -> float:
     """Median absolute high-pass response — good proxy for scanner grain."""
-    blurred = cv2.medianBlur(gray, 3)
-    diff = np.abs(gray.astype(np.int16) - blurred.astype(np.int16))
+    sample = _centre_crop(gray, 1000)
+    blurred = cv2.medianBlur(sample, 3)
+    diff = np.abs(sample.astype(np.int16) - blurred.astype(np.int16))
     return float(np.median(diff))
 
 
 def estimate_illumination(gray: np.ndarray) -> float:
-    """Relative variation of the local background (shadow / uneven lighting)."""
+    """Relative variation of the local background (shadow / uneven lighting).
+
+    Computed on a downscaled copy: the variation is low-frequency, so the ratio is
+    stable, while the blur only touches ~0.3 MP instead of the full page.
+    """
     height, width = gray.shape[:2]
-    kernel = max(15, (min(height, width) // 20) | 1)
-    background = cv2.blur(gray, (kernel, kernel))
+    sample = gray
+    if max(height, width) > 900:
+        scale = 900 / max(height, width)
+        sample = cv2.resize(
+            gray, (max(1, int(width * scale)), max(1, int(height * scale))), interpolation=cv2.INTER_AREA
+        )
+    sample_h, sample_w = sample.shape[:2]
+    kernel = max(15, (min(sample_h, sample_w) // 20) | 1)
+    background = cv2.blur(sample, (kernel, kernel))
     mean = float(np.mean(background)) or 1.0
     return float(np.std(background) / mean)
 

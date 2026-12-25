@@ -11,6 +11,8 @@ import pymupdf
 logger = logging.getLogger(__name__)
 
 MAX_PIXELS = 40_000_000  # ~40 MP hard ceiling: protects RAM on huge pages
+# The *practical* budget comes from the container size (see app.core.resources):
+# a 512 MB instance cannot afford a 300 DPI A3 bitmap plus a Tesseract model.
 
 
 @dataclass(slots=True)
@@ -25,12 +27,16 @@ def _zoom(dpi: int) -> float:
     return max(0.1, dpi / 72.0)
 
 
-def _guard_size(width_pt: float, height_pt: float, dpi: int) -> int:
-    """Clamp the DPI so a single page never allocates an absurd bitmap."""
+def _guard_size(
+    width_pt: float, height_pt: float, dpi: int, max_pixels: int | None = None
+) -> int:
+    """Clamp the DPI so a single page never allocates more than ``max_pixels``."""
+    budget = max_pixels if max_pixels and max_pixels > 0 else MAX_PIXELS
+    budget = min(budget, MAX_PIXELS)
     pixels = (width_pt * _zoom(dpi)) * (height_pt * _zoom(dpi))
-    if pixels <= MAX_PIXELS:
+    if pixels <= budget:
         return dpi
-    scale = (MAX_PIXELS / pixels) ** 0.5
+    scale = (budget / pixels) ** 0.5
     return max(120, int(dpi * scale))
 
 
@@ -40,11 +46,13 @@ def render_page(
     dpi: int,
     out_path: Path,
     clip: pymupdf.Rect | None = None,
+    max_pixels: int | None = None,
 ) -> RenderedImage:
     """Render page ``page_number`` (1-based) or a ``clip`` region of it."""
     page = doc.load_page(page_number - 1)
-    rect = page.rect
-    effective_dpi = _guard_size(rect.width, rect.height, dpi)
+    # budget the region that is actually rasterised (a clip is smaller than the page)
+    region = clip if clip is not None else page.rect
+    effective_dpi = _guard_size(region.width, region.height, dpi, max_pixels)
     matrix = pymupdf.Matrix(_zoom(effective_dpi), _zoom(effective_dpi))
     pixmap = page.get_pixmap(matrix=matrix, colorspace=pymupdf.csGRAY, clip=clip, alpha=False)
     out_path.parent.mkdir(parents=True, exist_ok=True)

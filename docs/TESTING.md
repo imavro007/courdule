@@ -35,6 +35,7 @@ Sans Bengali (OFL 1.1). Tests that need it are skipped automatically when the fi
 | Layout (`test_structure.py`) | single vs. two-column detection, heading-vs-column ambiguity, paragraph regrouping, list markers (Latin + Bengali), alignment, flatten mode, header/footer band removal |
 | Tables (`test_tables.py`) | grid detection, multi-word cells, prose rejection (no gutter ⇒ no table), minimum rows/columns |
 | Preprocessing (`test_preprocess.py`) | skew estimation/correction, noise-driven denoise, illumination-driven adaptive threshold, clean page left untouched, sideways detection, quarter-turn round trip, inverse rotation of bboxes |
+| Resources & recovery (`test_resources.py`) | cgroup memory-limit parsing, container-aware OCR pixel budget, DPI clamping, scans skip PyMuPDF's ~165 MB table finder, interrupted jobs fail with `server_restarted` after a restart |
 | DOCX (`test_docx_builder.py`) | page geometry, `w:cs`/`w:szCs`/`w:hint` Bengali font wiring, document defaults, headings/lists/tables/images, corrupt image handling, OCR pixel sizes never written as points |
 | OCR layer (`test_ocr_engines.py`) | engine registry, explicit vs. auto selection, health reporting, language resolution/fallback, word→line grouping, swap-in of a custom engine |
 | Pipeline (`test_pipeline.py`) | digital conversion, page ranges, flatten mode, preview artefacts, cancellation, timeout, empty PDF, OCR of scans, rotated scans, mixed pages, English-only OCR mode |

@@ -138,6 +138,33 @@ const cases: Array<{ name: string; html: string; expects: string[] }> = [
     expects: ['Conversion failed', 'No OCR engine available.'],
   },
   {
+    name: 'progress (reconnecting)',
+    html: renderToString(
+      <ProgressPanel job={{ ...job, status: 'running', progress: 12 }} reconnecting onCancel={noop} onRetry={noop} onReset={noop} />,
+    ),
+    expects: ['Lost contact with the server', 'reconnecting', 'Cancel'],
+  },
+  {
+    name: 'progress (interrupted, retryable)',
+    html: renderToString(
+      <ProgressPanel
+        job={{
+          ...job,
+          status: 'failed',
+          error: {
+            code: 'server_restarted',
+            message: 'The conversion was interrupted because the server restarted.',
+            details: {},
+          },
+        }}
+        onCancel={noop}
+        onRetry={noop}
+        onReset={noop}
+      />,
+    ),
+    expects: ['Conversion failed', 'interrupted', 'Try again', 'Start over'],
+  },
+  {
     name: 'results',
     html: renderToString(<ResultsPanel job={job} preview={preview} onOpenPreview={noop} onReset={noop} />),
     expects: ['Your Word document is ready', 'Download .docx', '62%', 'Review page 2'],

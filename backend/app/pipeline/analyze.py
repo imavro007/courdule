@@ -106,7 +106,11 @@ def probe_page(page: pymupdf.Page, settings: Settings) -> tuple[PageAnalysis, li
         rotation=int(page.rotation or 0),
         width_pt=round(page.rect.width, 2),
         height_pt=round(page.rect.height, 2),
-        has_tables=_has_tables(page) if kind is not PageKind.EMPTY else False,
+        # PyMuPDF's table finder costs ~165 MB resident the first time it runs, so
+        # only ask pages that actually have a text layer (a scan has none).
+        has_tables=(
+            _has_tables(page) if kind in {PageKind.DIGITAL, PageKind.MIXED} else False
+        ),
         legacy_fonts=legacy,
     )
     return analysis, warnings

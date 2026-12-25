@@ -142,6 +142,15 @@ class Store:
             ).fetchall()
         return [JobRecord.model_validate_json(row["payload"]) for row in rows]
 
+    def list_unfinished_jobs(self) -> list[JobRecord]:
+        """Jobs still marked queued/running — used to recover after a restart."""
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT payload FROM jobs WHERE status IN (?, ?)",
+                (JobStatus.QUEUED.value, JobStatus.RUNNING.value),
+            ).fetchall()
+        return [JobRecord.model_validate_json(row["payload"]) for row in rows]
+
     def mark_expired(self, job_id: str) -> None:
         job = self.get_job(job_id)
         if job is None or job.status is JobStatus.EXPIRED:

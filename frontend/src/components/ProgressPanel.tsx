@@ -33,7 +33,19 @@ const stageIcons = {
   ),
 } as const;
 
-export function ProgressPanel({ job, onCancel, onReset }: { job: JobRecord; onCancel: () => void; onReset: () => void }) {
+export function ProgressPanel({
+  job,
+  reconnecting = false,
+  onCancel,
+  onRetry,
+  onReset,
+}: {
+  job: JobRecord;
+  reconnecting?: boolean;
+  onCancel: () => void;
+  onRetry?: () => void;
+  onReset: () => void;
+}) {
   const running = job.status === 'queued' || job.status === 'running';
   const [elapsed, setElapsed] = useState(0);
 
@@ -67,6 +79,12 @@ export function ProgressPanel({ job, onCancel, onReset }: { job: JobRecord; onCa
           <div className="mt-3">
             <ProgressBar value={job.progress} />
           </div>
+        )}
+        {running && reconnecting && (
+          <p className="mt-2 flex items-center gap-2 text-[13px] font-medium text-amber-700">
+            <Spinner className="size-3.5" />
+            Lost contact with the server — reconnecting. The conversion keeps running on the server.
+          </p>
         )}
       </div>
 
@@ -114,9 +132,16 @@ export function ProgressPanel({ job, onCancel, onReset }: { job: JobRecord; onCa
             Cancel
           </Button>
         ) : (
-          <Button variant="secondary" size="sm" onClick={onReset}>
-            Start over
-          </Button>
+          <div className="flex items-center gap-2">
+            {failed && onRetry && (
+              <Button variant="secondary" size="sm" onClick={onRetry}>
+                Try again
+              </Button>
+            )}
+            <Button variant="secondary" size="sm" onClick={onReset}>
+              Start over
+            </Button>
+          </div>
         )}
       </div>
     </Card>

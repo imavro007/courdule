@@ -85,7 +85,41 @@ if you want a terminal check:
 | Long requests | OCR runs in a background job; the browser polls `/api/jobs/{id}` | Uploads return immediately, downloads are file streams, so no request sits idle for minutes. |
 | Scaling out | Not with `QUEUE_BACKEND=in-process` | For multiple instances, add Render Key Value (Redis) + a Background Worker running the same image with `QUEUE_BACKEND=celery`, mirroring the `scale` profile in `docker-compose.yml`. |
 
-## 6. Troubleshooting
+## 6. Memory: the real constraint on small plans
+
+OCR needs memory: one 300 DPI A4 page is 8.7 megapixels, OpenCV wants a few copies
+of it while it measures noise/skew/illumination, and a Bengali Tesseract model is
+~150 MB. On a 512 MB instance an unguarded 14-page scan will be killed by the
+platform (Render logs: `exit code 137`, "Restarting instance"), which the browser
+sees as a **502**.
+
+The app now protects itself:
+
+* **Pixel budget** — the raster resolution is capped by the container's memory
+  limit (`/sys/fs/cgroup/memory.max`): 512 MB → ~4.2 MP (≈250 DPI on A4), 1 GB →
+  7 MP, 2 GB → 10 MP. Override with `MAX_OCR_PIXELS` (e.g. `4200000`, or a high
+  value on a big plan). Measured on a 14-page scanned document: the API process
+  now peaks at **230 MB** (was 379 MB) and settles back to **198 MB**; with a
+  ~150 MB Tesseract child that leaves room inside 512 MB. Bengali text quality at
+  4.2 MP was verified equal to 12 MP on the test fixtures (confidence 86 vs 88 on
+  the same scan).
+* **Heap is returned to the OS** — `malloc_trim()` runs every four pages and at the
+  end of every job, so the *next* job starts from ~120 MB instead of inheriting the
+  previous high-water mark (measured: 388 MB → 198 MB after a job).
+* **No table finder on scans** — PyMuPDF's `find_tables()` costs ~165 MB the first
+  time it runs. It is now only invoked for pages that actually have a text layer.
+* **Restart recovery** — if the process dies mid-job, the next start marks those
+  jobs `failed` with `server_restarted` instead of leaving the browser polling
+  "0 %" forever. The UI shows *"The conversion was interrupted … Please convert
+  again"* and a **Try again** button.
+* **Resilient polling** — a 502/cold start no longer ends the session: the page
+  shows "Lost contact with the server — reconnecting" and keeps polling with
+  backoff for about a minute.
+
+For heavy use (many 50–200 page scans) pick **Standard (2 GB)**: the pixel budget
+then rises automatically and `MAX_PAGES`/`MAX_UPLOAD_MB` can be raised.
+
+## 7. Troubleshooting
 
 * **Build fails at `npm ci`** — the lockfile and `package.json` disagreed; the Dockerfile falls
   back to `npm install`, but re-run `npm install` locally and commit `frontend/package-lock.json`.

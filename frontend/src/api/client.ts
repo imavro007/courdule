@@ -47,10 +47,39 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(message, code, response.status, details);
 }
 
-async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, { ...init, headers: { Accept: 'application/json', ...(init?.headers ?? {}) } });
-  if (!response.ok) throw await parseError(response);
-  return (await response.json()) as T;
+const DEFAULT_TIMEOUT_MS = 25_000;
+
+/**
+ * GET/POST JSON with a hard timeout. A hung socket (gateway under load, sleeping
+ * instance) must never leave a poller waiting forever — the caller can then retry.
+ */
+async function getJson<T>(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${BASE}${path}`, {
+      ...init,
+      signal: init?.signal ?? controller.signal,
+      headers: { Accept: 'application/json', ...(init?.headers ?? {}) },
+    });
+    if (!response.ok) throw await parseError(response);
+    return (await response.json()) as T;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError('The server did not respond in time.', 'timeout', 0);
+    }
+    throw new ApiError('Could not reach the conversion server.', 'network_error', 0);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** True for failures that are worth retrying (a restart or a cold start). */
+export function isTransientError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  if (error.status === 0 || error.status === 429) return true;
+  return error.status >= 500;
 }
 
 export function getHealth(): Promise<HealthResponse> {

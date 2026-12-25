@@ -248,3 +248,36 @@ def test_bengali_filename_is_preserved_in_download_header(client, digital_pdf: P
     header = download.headers["content-disposition"]
     assert "filename*=UTF-8''" in header
     assert "courdule.docx" in header
+
+
+def test_restart_fails_jobs_that_were_running(settings):
+    """A container restart must answer 'interrupted', not leave the job spinning."""
+    from app.core.store import Store
+    from app.main import create_app
+    from app.models.schemas import ConversionOptions, JobRecord, JobStatus, StageState
+    from fastapi.testclient import TestClient
+
+    job_id = "3f6a4c1e-7b2d-4a55-9c21-8f0d2e5b1a90"
+    store = Store(settings.db_path)
+    store.save_job(
+        JobRecord(
+            job_id=job_id,
+            document_id="7c1f0b9e-2d4a-4b8c-9e6f-1a2b3c4d5e6f",
+            status=JobStatus.RUNNING,
+            progress=31,
+            stage="ocr",
+            stage_label="Recognising text (OCR)",
+            total_pages=2,
+            stages=[StageState(key="ocr", label="OCR processing")],
+            options=ConversionOptions(),
+        ),
+        600,
+    )
+
+    app = create_app(settings)
+    with TestClient(app) as client:
+        payload = client.get(f"/api/jobs/{job_id}").json()
+
+    assert payload["status"] == "failed"
+    assert payload["error"]["code"] == "server_restarted"
+    assert "restart" in payload["error"]["message"].lower()

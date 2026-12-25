@@ -59,6 +59,10 @@ class Settings(BaseSettings):
 
     # ---- OCR -----------------------------------------------------------
     ocr_engine: str = "auto"  # auto | tesseract-cli | tesseract-wasm
+    # Raster pixel budget for OCR.  Unset = derive it from the container memory
+    # limit (see app.core.resources), which keeps 512 MB hosts alive; set it
+    # explicitly to trade accuracy for memory.
+    max_ocr_pixels: int | None = None
     ocr_worker_dir: Path = BACKEND_ROOT / "ocr_worker"
     node_binary: str = "node"
     ocr_timeout_seconds: int = 180

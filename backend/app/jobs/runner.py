@@ -10,6 +10,7 @@ from pathlib import Path
 
 from app.config import Settings
 from app.core.errors import AppError, ConflictError, ExpiredError, NotFoundError
+from app.core.resources import peak_rss_mb, release_memory
 from app.core.storage import Storage
 from app.core.store import Store
 from app.models.schemas import (
@@ -153,11 +154,14 @@ class JobRunner:
             logger.info("job %s failed: %s (%s)", job_id, exc.message, exc.code)
             self._fail(job, exc.code, exc.message, exc.details)
             self._cleanup_pages(job_dir)
+            release_memory()
             return
         except Exception:  # pragma: no cover - unexpected
             logger.exception("job %s crashed", job_id)
             self._fail(job, "internal_error", "The conversion failed unexpectedly. Please try again.")
             self._cleanup_pages(job_dir)
+            logger.warning("job %s peak rss %s MB", job_id, peak_rss_mb())
+            release_memory()
             return
 
         if self.queue.is_cancelled(job_id):
@@ -200,11 +204,13 @@ class JobRunner:
         self._save(job)
         self._cleanup_pages(job_dir)
         logger.info(
-            "job %s completed in %.2fs (%s bytes docx)",
+            "job %s completed in %.2fs (%s bytes docx, peak rss %s MB)",
             job_id,
             time.time() - started,
             result.summary.docx_size_bytes,
+            peak_rss_mb(),
         )
+        release_memory()
 
     def _apply_progress(self, job: JobRecord, update: ProgressUpdate) -> None:
         job.progress = max(job.progress, update.progress)
@@ -239,6 +245,41 @@ class JobRunner:
             if stage.status is StageStatus.RUNNING:
                 stage.status = StageStatus.FAILED
         self._save(job)
+
+    # ---- recovery ------------------------------------------------------
+    def recover_interrupted(self) -> int:
+        """Fail jobs that were mid-flight when the process died.
+
+        Without this a container restart (OOM, redeploy, free-tier sleep) leaves
+        rows stuck in ``running`` forever, and the browser polls a job that will
+        never finish.  Only meaningful for the in-process queue: with Celery the
+        jobs belong to workers we cannot see from here.
+        """
+        if getattr(self.queue, "backend", "in-process") != "in-process":
+            return 0
+        recovered = 0
+        for job in self.store.list_unfinished_jobs():
+            job.status = JobStatus.FAILED
+            job.error = JobError(
+                code="server_restarted",
+                message=(
+                    "The conversion was interrupted because the server restarted "
+                    "(usually a memory limit or a redeploy). Please convert again."
+                ),
+                details={"job_id": job.job_id, "stage": job.stage},
+            )
+            job.stage = "failed"
+            job.stage_label = "Interrupted by a server restart"
+            job.finished_at = utcnow()
+            for stage in job.stages:
+                if stage.status is StageStatus.RUNNING:
+                    stage.status = StageStatus.FAILED
+            self._save(job)
+            self._cleanup_pages(self.storage.job_dir(job.job_id))
+            recovered += 1
+        if recovered:
+            logger.warning("recovered %s interrupted job(s) after restart", recovered)
+        return recovered
 
     # ---- access --------------------------------------------------------
     def get(self, job_id: str) -> JobRecord:

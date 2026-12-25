@@ -126,6 +126,7 @@ All settings are environment variables (or `backend/.env`, see `.env.example`).
 | --- | --- | --- |
 | `MAX_UPLOAD_MB` | `50` | upload size limit |
 | `MAX_PAGES` | `200` | page-count limit |
+| `MAX_OCR_PIXELS` | auto from cgroup | raster budget for OCR (e.g. `4200000` on 512 MB) |
 | `WORKERS` | `2` | in-process conversion threads |
 | `MAX_QUEUE_DEPTH` | `8` | back-pressure before `429 queue_full` |
 | `JOB_TIMEOUT_SECONDS` | `900` | cooperative per-job deadline |
@@ -154,7 +155,7 @@ Full contract with payloads and error codes: [`docs/API.md`](docs/API.md).
 ## Testing
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest            # 129 tests, real OCR included
+cd backend && ../.venv/bin/python -m pytest            # 139 tests, real OCR included
 cd backend && ../.venv/bin/python -m pytest --cov=app  # coverage ~88 %
 make lint                                              # ruff + TypeScript
 cd frontend && npm run check:render                    # renders every UI state headlessly
@@ -176,6 +177,9 @@ Details: [`docs/TESTING.md`](docs/TESTING.md).
   DOCX stores a font *name*, not the font.
 * Orientation handling covers 90°/270° sideway scans (both directions) and fine skew; a page scanned
   fully upside-down (180°) is not flipped unless Tesseract's own line detection copes with it.
+* OCR memory is bounded by a pixel budget derived from the container limit (512 MB → ≈250 DPI on A4,
+  1 GB → 300 DPI). Set `MAX_OCR_PIXELS` to trade accuracy for RAM; a 14-page Bengaliscan peaks at
+  ~445 MB including the OCR engine, so 512 MB hosts survive but 2 GB is comfortable. See `docs/DEPLOY.md`.
 * One section per document: pages with mixed sizes keep the first page's size (a documented
   simplification; page breaks and margins are still preserved).
 * Job metadata lives in SQLite; PDFs and results are ephemeral by design (TTL sweeper). Add

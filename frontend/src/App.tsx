@@ -141,7 +141,9 @@ export default function App() {
                 {job ? (
                   <ProgressPanel
                     job={job}
+                    reconnecting={conversion.reconnecting}
                     onCancel={() => void conversion.cancel()}
+                    onRetry={() => void conversion.retry()}
                     onReset={() => void conversion.reset()}
                   />
                 ) : (

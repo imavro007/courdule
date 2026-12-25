@@ -15,6 +15,7 @@ import pymupdf
 
 from app.config import Settings
 from app.core.errors import NoTextFoundError, ProcessingError, TimeoutExpired
+from app.core.resources import release_memory, resolve_max_pixels
 from app.models.schemas import (
     ConversionOptions,
     JobSummary,
@@ -305,16 +306,24 @@ def run_conversion(
 
         progress.start("analyze", f"Analysing {len(selected)} page(s)", 0, len(selected))
         kinds: dict[int, PageKind] = {}
-        for page_number in selected:
+        for position, page_number in enumerate(selected):
             _check_deadline(request.deadline)
             page = doc.load_page(page_number - 1)
             analysis, _ = analyzer.probe_page(page, settings)
             kinds[page_number] = analysis.kind
+            # a heartbeat per page: the UI must never sit silently at 0 %
+            progress.fraction(
+                (position + 1) / len(selected),
+                f"Analysing page {position + 1} of {len(selected)}",
+                position + 1,
+                len(selected),
+            )
         progress.finish("analyze")
         progress.start("extract", f"Extracting text from {len(selected)} page(s)", 0, len(selected))
 
         # ---------- pass 1: per page extraction / OCR ---------------------
         available_languages = _engine_languages(request.engine)
+        pixel_budget = resolve_max_pixels(settings.max_ocr_pixels)
         doc_median_size: float | None = None
         for index, page_number in enumerate(selected):
             if is_cancelled():
@@ -347,7 +356,7 @@ def run_conversion(
             if ocr_needed:
                 progress.start(
                     "ocr",
-                    f"Recognising text (OCR) — page {page_number} of {total}",
+                    f"Recognising text (OCR) — page {index + 1} of {len(selected)}",
                     page_number,
                     len(selected),
                 )
@@ -363,6 +372,7 @@ def run_conversion(
                     request,
                     languages,
                     digital_boxes=digital_boxes if kind is PageKind.MIXED else None,
+                    pixel_budget=pixel_budget,
                 )
                 raw.lines.extend(ocr_lines)
                 page_warnings.extend(ocr_warnings)
@@ -406,10 +416,13 @@ def run_conversion(
             )
             progress.fraction(
                 (index + 1) / len(selected),
-                f"Processed page {page_number} of {total}",
+                f"Processed page {page_number} of {len(selected)}",
                 page_number,
                 len(selected),
             )
+            # long scans: hand freed raster memory back instead of hoarding it
+            if (index + 1) % 4 == 0:
+                release_memory()
 
         if doc_median_size is None:
             doc_median_size = _fallback_median(raw_pages)
@@ -706,6 +719,7 @@ def _ocr_page(
     request: ConversionRequest,
     languages: list[str],
     digital_boxes: list[tuple[float, float, float, float]] | None = None,
+    pixel_budget: int | None = None,
 ) -> tuple[list[LineInfo], list[str], OcrPage | None]:
     """Render → preprocess → OCR one page (or its raster regions) in page space."""
     warnings: list[str] = []
@@ -743,6 +757,7 @@ def _ocr_page(
             dpi,
             image_path,
             clip=pymupdf.Rect(*region) if region else None,
+            max_pixels=pixel_budget,
         )
         preprocess.preprocess_image(
             image_path,
